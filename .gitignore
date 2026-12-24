@@ -12,6 +12,7 @@ dist/
 
 # Infisical local config (workspace/project IDs)
 .infisical.json
+.infisical.yaml
 
 # OS files
 .DS_Store
