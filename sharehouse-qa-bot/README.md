@@ -5,22 +5,62 @@ TypeScript、pnpm、clasp を使った Google Apps Script プロジェクトで�
 
 ## 構成図
 
-```text
-住人(LINE 1対1トーク)
-  │ 質問
-  ▼
-LINE Messaging API（Webhook）
-  │ x-line-signature 付きPOST
-  ▼
-Cloudflare Workers 中継（webhook-relay/worker.mjs）
-  │ 署名検証後、{ lineWebhook: { body, signature } } としてGASへ転送
-  ▼
-GAS Web App（doPost → src/line-webhook.ts）
-  │ 署名を再検証・重複除去
-  ├─ Googleスライド本文を取得（キャッシュ。src/slides-content.ts）
-  ├─ Gemini APIへ質問とスライド本文を送信し、構造化された回答を取得（src/gemini-client.ts）
-  ├─ LINE reply APIで即時返信（src/line-client.ts）
-  └─ Notion DBへ質問・回答・判定等を記録（src/notion-client.ts）
+### 質問への回答
+
+```mermaid
+flowchart TB
+    resident(["住人"])
+    line["LINE Messaging API"]
+
+    subgraph cloudflare["Cloudflare"]
+        relay["Workers 中継<br/>webhook-relay"]
+    end
+
+    subgraph google["Google"]
+        gas["GAS Web App<br/>doPost"]
+        slides["Googleスライド<br/>案内資料"]
+        gemini["Gemini API"]
+    end
+
+    notion[("Notion DB<br/>質問ログ")]
+
+    resident <-->|"質問 / 回答"| line
+    line -->|"1. Webhook"| relay
+    relay -->|"2. 署名を検証して転送"| gas
+    gas -->|"3. 本文を取得"| slides
+    gas -->|"4. 回答を生成"| gemini
+    gas -->|"5. reply で返信"| line
+    gas -->|"6. 記録"| notion
+```
+
+1. LINE が `x-line-signature` 付きで Webhook を送る
+2. 中継（`webhook-relay/worker.mjs`）が署名を検証し、`{ lineWebhook: { body, signature } }` として GAS へ転送する
+3. GAS（`src/line-webhook.ts`）が署名の再検証と重複除去を行い、スライド本文を取得する（6時間キャッシュ。`src/slides-content.ts`）
+4. 質問とスライド本文を Gemini API へ送り、構造化された回答を受け取る（`src/gemini-client.ts`）
+5. LINE の reply API で返信する（`src/line-client.ts`）
+6. 質問・回答・判定などを Notion DB へ記録する（`src/notion-client.ts`）
+
+### 設定・デプロイ
+
+```mermaid
+flowchart LR
+    infisical[("Infisical<br/>秘匿値の管理")]
+    code["このリポジトリ"]
+
+    subgraph cloudflare["Cloudflare"]
+        relay["Workers 中継"]
+    end
+
+    subgraph gasProject["GAS プロジェクト"]
+        props[("スクリプト<br/>プロパティ")]
+        gas["GAS Web App"]
+    end
+
+    infisical -->|"wrangler secret put"| relay
+    infisical -->|"pnpm run sync-props"| props
+    props --> gas
+    code -->|"wrangler deploy"| relay
+    code -->|"pnpm run redeploy"| gas
 ```
 
 GAS の `doPost` は LINE の `x-line-signature` ヘッダーを取得できないため、`webhook-relay/worker.mjs`（Cloudflare Workers）で署名を検証し、未加工の本文と署名を GAS へ渡します。GAS側でもチャネルシークレットで署名を再検証します（`manager-line-notifications` と同じ構成）。
