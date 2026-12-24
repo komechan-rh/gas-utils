@@ -83,6 +83,7 @@ describe("composeAnswer", () => {
       replyText: ERROR_MESSAGE,
       verdict: QA_VERDICT.ERROR,
       slideNumbers: [],
+      errorDetail: "ステータス: 429",
     });
   });
 

@@ -166,11 +166,12 @@ describe("返信文の分岐", () => {
     );
   });
 
-  it("Geminiエラーの場合はエラーメッセージを返信する", () => {
+  it("Geminiエラーの場合は定型文だけを返信し、失敗理由はNotionにのみ残す", () => {
     vi.mocked(composeAnswer).mockReturnValue({
       replyText: "現在回答できません。時間をおいてもう一度お試しください。",
       verdict: "エラー",
       slideNumbers: [],
+      errorDetail: "ステータス: 503",
     });
 
     handleLineWebhook(envelope());
@@ -178,6 +179,12 @@ describe("返信文の分岐", () => {
     expect(replyTextMessage).toHaveBeenCalledWith(
       "reply-1",
       "現在回答できません。時間をおいてもう一度お試しください。",
+    );
+    expect(recordQaToNotion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        answer:
+          "現在回答できません。時間をおいてもう一度お試しください。\n\n[エラー詳細] ステータス: 503",
+      }),
     );
   });
 });

@@ -11,6 +11,9 @@ type SlidesQaResult = {
 
 const GENAI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
+// replyトークンの有効期限内に返信できるよう、再試行は短い間隔で2回までに抑える。
+const RETRY_DELAYS_MS = [1000, 2000];
+
 const SYSTEM_INSTRUCTION =
   "あなたはシェアハウスの住人からの質問に、与えられたスライド本文だけを根拠に日本語で簡潔に答えるアシスタントです。\n" +
   "- 与えられたスライド本文に書かれている内容だけを根拠にしてください。知識で補ったり推測したりしないでください。\n" +
@@ -76,19 +79,30 @@ function parseQaResponse_(responseBody: string): SlidesQaResult {
   return result;
 }
 
+function isRetryableStatus_(statusCode: number): boolean {
+  return statusCode === 429 || statusCode >= 500;
+}
+
 function askSlidesQuestion(
   question: string,
   slidesContent: string,
   config: SlidesQaConfig,
 ): SlidesQaResult {
   const url = `${GENAI_API_BASE_URL}/${config.model}:generateContent`;
-  const response = UrlFetchApp.fetch(url, {
+  const options: GoogleAppsScript.URL_Fetch.URLFetchRequestOptions = {
     method: "post",
     contentType: "application/json",
     headers: { "x-goog-api-key": config.apiKey },
     payload: JSON.stringify(buildQaRequestBody(question, slidesContent)),
     muteHttpExceptions: true,
-  });
+  };
+
+  let response = UrlFetchApp.fetch(url, options);
+  for (const delay of RETRY_DELAYS_MS) {
+    if (!isRetryableStatus_(response.getResponseCode())) break;
+    Utilities.sleep(delay);
+    response = UrlFetchApp.fetch(url, options);
+  }
 
   const statusCode = response.getResponseCode();
   if (statusCode < 200 || statusCode >= 300) {

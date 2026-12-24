@@ -41,8 +41,10 @@ describe("askSlidesQuestion", () => {
       getResponseCode: () => statusCode,
       getContentText: () => body,
     }));
+    const sleep = vi.fn();
     vi.stubGlobal("UrlFetchApp", { fetch });
-    return { fetch };
+    vi.stubGlobal("Utilities", { sleep });
+    return { fetch, sleep };
   }
 
   function candidateBody(json: unknown) {
@@ -74,6 +76,35 @@ describe("askSlidesQuestion", () => {
     expect(JSON.parse(options.payload as string).generationConfig.responseMimeType).toBe(
       "application/json",
     );
+  });
+
+  it("一時的なエラーの後に成功した場合は回答を返す", () => {
+    const { fetch, sleep } = stubFetch(
+      200,
+      candidateBody({ answer: "回答", found: true, slideNumbers: [1] }),
+    );
+    fetch.mockReturnValueOnce({ getResponseCode: () => 503, getContentText: () => "overloaded" });
+
+    const result = askSlidesQuestion("質問", "スライド本文", {
+      apiKey: "dummy-key",
+      model: "example-model",
+    });
+
+    expect(result.answer).toBe("回答");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
+  it("再試行しても解消しないエラーは3回で打ち切り、恒久的なエラーは再試行しない", () => {
+    const config = { apiKey: "dummy-key", model: "example-model" };
+
+    const temporary = stubFetch(503, "overloaded");
+    expect(() => askSlidesQuestion("質問", "スライド本文", config)).toThrow("ステータス: 503");
+    expect(temporary.fetch).toHaveBeenCalledTimes(3);
+
+    const permanent = stubFetch(400, "bad request");
+    expect(() => askSlidesQuestion("質問", "スライド本文", config)).toThrow("ステータス: 400");
+    expect(permanent.fetch).toHaveBeenCalledTimes(1);
   });
 
   it("ステータスコードが2xx以外の場合はエラーを投げる", () => {

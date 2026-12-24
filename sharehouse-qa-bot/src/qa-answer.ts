@@ -16,6 +16,7 @@ type QaAnswer = {
   replyText: string;
   verdict: QaVerdict;
   slideNumbers: number[];
+  errorDetail?: string;
 };
 
 function getGeminiConfig_(): SlidesQaConfig {
@@ -48,7 +49,12 @@ function composeAnswer(question: string, slidesContent: string): QaAnswer {
     };
   } catch (error) {
     console.error(`Gemini APIによる回答生成に失敗しました。詳細: ${formatError(error)}`);
-    return { replyText: ERROR_MESSAGE, verdict: QA_VERDICT.ERROR, slideNumbers: [] };
+    return {
+      replyText: ERROR_MESSAGE,
+      verdict: QA_VERDICT.ERROR,
+      slideNumbers: [],
+      errorDetail: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 

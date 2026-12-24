@@ -80,7 +80,7 @@ function handleEvent(event: LineWebhookEvent): void {
 
   const question = event.message.text;
   const slidesContent = getSlidesContent();
-  const { replyText, verdict, slideNumbers } = composeAnswer(question, slidesContent);
+  const { replyText, verdict, slideNumbers, errorDetail } = composeAnswer(question, slidesContent);
 
   // Notionへの記録が失敗しても利用者への返信は止めないよう、返信を先に送る。
   replyTextMessage(event.replyToken, replyText);
@@ -91,7 +91,8 @@ function handleEvent(event: LineWebhookEvent): void {
   try {
     recordQaToNotion({
       question,
-      answer: replyText,
+      // 匿名アクセスの実行ログはGASの画面で確認できないため、失敗理由はNotionに残す。
+      answer: errorDetail ? `${replyText}\n\n[エラー詳細] ${errorDetail}` : replyText,
       verdict,
       slideNumbersText: slideNumbers.join(", "),
       userId,
