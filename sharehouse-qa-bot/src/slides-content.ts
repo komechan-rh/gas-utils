@@ -11,6 +11,10 @@ function getSlidesPresentationId_(): string {
   return id;
 }
 
+function getSlidesUrl(): string {
+  return `https://docs.google.com/presentation/d/${getSlidesPresentationId_()}/view`;
+}
+
 function extractShapeTexts_(slide: GoogleAppsScript.Slides.Slide): string[] {
   return slide
     .getShapes()
@@ -123,4 +127,10 @@ function refreshSlideCache(): void {
   console.log("スライド本文のキャッシュを再取得しました。");
 }
 
-export { extractSlidesContent, getSlidesContent, refreshSlideCache, SLIDES_CACHE_CHUNK_SIZE };
+export {
+  extractSlidesContent,
+  getSlidesContent,
+  getSlidesUrl,
+  refreshSlideCache,
+  SLIDES_CACHE_CHUNK_SIZE,
+};
