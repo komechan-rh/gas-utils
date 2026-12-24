@@ -1,5 +1,6 @@
 import { formatError } from "./error-format";
 import { askSlidesQuestion, type SlidesQaConfig } from "./gemini-client";
+import { getSlidesUrl } from "./slides-content";
 
 const QA_VERDICT = {
   ANSWERED: "回答済",
@@ -32,8 +33,22 @@ function truncate_(text: string, maxLength: number): string {
   return text.length > maxLength ? text.slice(0, maxLength) : text;
 }
 
+function isSlidesUrlQuestion_(question: string): boolean {
+  const normalized = question.normalize("NFKC");
+  return /しおり|スライド/.test(normalized) && /url|リンク/i.test(normalized);
+}
+
 function composeAnswer(question: string, slidesContent: string): QaAnswer {
   try {
+    // 生成AIにURLを書き写させると誤る恐れがあるため、Geminiを通さずに返す。
+    if (isSlidesUrlQuestion_(question)) {
+      return {
+        replyText: `しおりのURLはこちらです。\n${getSlidesUrl()}`,
+        verdict: QA_VERDICT.ANSWERED,
+        slideNumbers: [],
+      };
+    }
+
     const result = askSlidesQuestion(question, slidesContent, getGeminiConfig_());
 
     if (!result.found) {
@@ -48,7 +63,7 @@ function composeAnswer(question: string, slidesContent: string): QaAnswer {
       slideNumbers: result.slideNumbers,
     };
   } catch (error) {
-    console.error(`Gemini APIによる回答生成に失敗しました。詳細: ${formatError(error)}`);
+    console.error(`回答の生成に失敗しました。詳細: ${formatError(error)}`);
     return {
       replyText: ERROR_MESSAGE,
       verdict: QA_VERDICT.ERROR,

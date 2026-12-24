@@ -38,6 +38,35 @@ describe("composeAnswer", () => {
     });
   });
 
+  it.each(["しおりのURLを教えて", "しおりのｕｒｌは？", "スライドのリンクをください"])(
+    "しおりのURLを聞かれた場合はGeminiを呼ばずにURLを返す: %s",
+    (question) => {
+      stubProperties({ SLIDES_PRESENTATION_ID: "example-presentation-id" });
+
+      expect(composeAnswer(question, "スライド本文")).toEqual({
+        replyText:
+          "しおりのURLはこちらです。\nhttps://docs.google.com/presentation/d/example-presentation-id/view",
+        verdict: QA_VERDICT.ANSWERED,
+        slideNumbers: [],
+      });
+      expect(askSlidesQuestion).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["しおりに門限は書いてありますか?", "入居申込みのURLを教えて"])(
+    "しおりのURLを聞く質問でなければGeminiに質問する: %s",
+    (question) => {
+      stubProperties({ GEMINI_API_KEY: "dummy-key", GEMINI_MODEL: "example-model" });
+      vi.mocked(askSlidesQuestion).mockReturnValue({
+        answer: "回答本文",
+        found: true,
+        slideNumbers: [],
+      });
+
+      expect(composeAnswer(question, "スライド本文").replyText).toBe("回答本文");
+    },
+  );
+
   it("参照スライド番号が無い場合は参照表記を付けない", () => {
     stubProperties({ GEMINI_API_KEY: "dummy-key", GEMINI_MODEL: "example-model" });
     vi.mocked(askSlidesQuestion).mockReturnValue({
